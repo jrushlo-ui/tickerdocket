@@ -72,4 +72,44 @@ async function run() {
  const health=await ctx.coveragePage(env);assert((await health.text()).includes('https://tickerdocket.com/coverage'));
  console.log('Passed atomic publication and retry, 155-item retrieval, queue-once, real-time story, homepage coverage, signup configuration and sitemap integration.');
 }
-run().catch(e=>{console.error(e);process.exitCode=1;});
+async function weekendWindow() {
+ const {DB,db}=require('./test-d1.cjs').editorialD1();
+ db.exec('CREATE TABLE subscribers(id,status); CREATE TABLE email_queue(edition_id,subscriber_id)');
+ const friday='2026-12-11T14:00:22.125Z',close='2026-12-11T22:30:16.640Z',monday='2026-12-14T14:00:25.234Z';
+ const publish=async stamp=>{
+   ctx.nowISO=()=>stamp;
+   const local=ctx.localTime(new Date(stamp)),kind=ctx.schedulePlan(local).publish;
+   assert.equal(kind,stamp===close?'closing':'morning');
+   return ctx.publish({DB},kind,local);
+ };
+ await publish(friday);
+ // Same URL on two feeds and a later scan is one candidate, even at the cutoff minute.
+ const url='https://www.prnewswire.com/news-releases/example-2.html';
+ const rss='<rss><item><title>Example Receives FDA Complete Response Letter</title><link>'+url+'</link><pubDate>Fri, 11 Dec 2026 22:30:00 +0000</pubDate></item></rss>';
+ for(const stamp of ['2026-12-11T22:30:10.000Z','2026-12-11T23:00:11.392Z']) {
+   ctx.nowISO=()=>stamp;
+   await ctx.scanDisclosures({DB},new Date(stamp),'2026-12-11',async()=>new Response(rss),
+     {names:['PR Newswire Policy','PR Newswire Health']});
+   if(stamp<close) assert.equal((await publish(close)).items,0);
+ }
+ const id='lead:'+await ctx.digest(url);
+ assert.deepEqual(db.prepare('SELECT id FROM candidates').all().map(r=>r.id),[id]);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM discovery_checks').get().n,4);
+ const verify=db.prepare(`UPDATE candidates SET status='verified',ticker='EX',issuer='Example',approved_at=?,
+   impact_note='Confirmed action for Example',company_evidence_url='https://www.sec.gov/',impact_evidence_url=source_url
+   WHERE id=?`);
+ verify.run(monday,id);
+ // A prior boundary is exclusive, the snapshot instant inclusive, future approvals unavailable.
+ for(const stamp of [friday,'2026-12-14T14:00:25.235Z']) {
+   db.prepare("INSERT INTO candidates(id,first_seen_at,source_url,status) VALUES(?,?,?,'pending')").run(stamp,friday,url+'-other');
+   verify.run(stamp,stamp);
+ }
+ const edition=await publish(monday);
+ assert.equal(edition.cutoff,friday);
+ assert.equal(edition.items,1);
+ assert.equal(db.prepare('SELECT candidate_id FROM edition_items WHERE edition_id=?').get(edition.edition_id).candidate_id,id);
+ assert.equal((await publish(close)).already_published,true);
+ assert.equal(db.prepare("SELECT count(*) n FROM edition_items WHERE edition_id IN (SELECT id FROM editions WHERE kind='closing')").get().n,0);
+ console.log('Passed fixed Central slots, weekend window, delayed verification, duplicate feed and immutable closing tests.');
+}
+run().then(weekendWindow).catch(e=>{console.error(e);process.exitCode=1;});

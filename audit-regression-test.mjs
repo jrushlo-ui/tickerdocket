@@ -17,6 +17,10 @@ assert.deepEqual(selectMorningItems(audited).map(x=>x.ticker),['COGT','PYPD','TG
 const feed={name:'Company releases',url:'https://www.globenewswire.com/rss'};
 const rss=date=>`<rss><channel><item><title>Example announces FDA acceptance of supplemental application</title><link>https://www.globenewswire.com/news/1</link><pubDate>${date}</pubDate></item></channel></rss>`;
 assert.equal(parseDiscoveryFeed(feed,rss(new Date(at-1).toUTCString()),at).length,1);
+const close=Date.parse('2026-12-11T22:30:00.000Z');
+for (const delta of [-1,0,1]) {
+  assert.equal(parseDiscoveryFeed(feed,rss(new Date(close+delta).toISOString()),close).length,delta>0?0:1);
+}
 assert.equal(parseDiscoveryFeed(feed,rss(new Date(at+86400000).toUTCString()),at).length,0);
 const entries=Array.from({length:100},(_,i)=>`<entry><title>6-K - Issuer ${i}</title><link href="https://www.sec.gov/Archives/${i}"/><updated>2026-11-24T22:00:00Z</updated></entry>`).join('');
 const found=await discoverRegulatoryLeads(at,async url=>new Response(url.includes('browse-edgar')?`<feed>${entries}</feed>`:rss(new Date(at-1).toUTCString())));

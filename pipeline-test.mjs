@@ -44,6 +44,26 @@ for (const [title,body] of [
   [candidate.title,release.replace('has accepted','might accept')],
   [candidate.title,release.replace('the U.S.','its partner previously announced the U.S.')],
 ]) {payload=body;assert.equal((await verifyDisclosure({...candidate,title},directory,fetcher)).outcome,'editor_review');}
+// A reason between the agency and the verb must not hide an issued CRL.
+const crl={...candidate,source:'PR Newswire Health',source_url:'https://www.prnewswire.com/news-releases/example-1.html',
+  title:'Example Research Receives FDA Complete Response Letter for Examplemab'};
+const crlBody='<p>Example Research Inc. (Nasdaq: EXRP) today announced that the U.S. Food and Drug Administration (FDA), citing third-party manufacturing issues, has issued a Complete Response Letter (CRL) regarding the Biologics License Application (BLA) for Examplemab.</p>';
+const checkCRL=(body,title=crl.title)=>verifyDisclosure({...crl,title},directory,async()=>new Response(body));
+const decision=await checkCRL(crlBody);
+assert.equal(decision.outcome,'verified');
+assert.equal(decision.ticker,'EXRP');
+assert.equal(decision.event_type,'Complete Response Letter');
+assert.equal(decision.impact_evidence_url,crl.source_url);
+for(const body of [
+  crlBody.replace('has issued','may issue'),
+  crlBody.replace('has issued','has not issued'),
+  crlBody.replace('EXRP','NONE'),
+  crlBody.replace('Example Research Inc.','Unrelated Inc.'),
+  crlBody.replace('announced that','announced that its partner reported that'),
+  crlBody.replace('third-party manufacturing issues','a report that another company'),
+  crlBody.replace('has issued a Complete Response Letter','has approved a drug'),
+]) assert.equal((await checkCRL(body)).outcome,'editor_review');
+assert.equal((await checkCRL(crlBody,'Example Research Seeks FDA Approval')).outcome,'editor_review');
 payload=release;
 const add=(id,url)=>db.prepare("INSERT INTO candidates(id,source,source_url,title,action_date,first_seen_at,status) VALUES(?,?,?,?,?,?,'pending')")
   .run(id,candidate.source,url,candidate.title,candidate.action_date,'2026-11-24T14:00:00Z');

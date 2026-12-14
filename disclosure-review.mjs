@@ -5,6 +5,8 @@ const tidyName = text => clean(text).toUpperCase().replace(/[^A-Z0-9]+/g,' ').re
 const reviewHeaders = {'User-Agent':'TickerDocket public filings monitor newsletter@tickerdocket.com'};
 const textOnly = s => clean(s.replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi,' '));
 const currentAction = /\b(?:FDA|Food and Drug Administration)(?:\s*\(\s*[“"']?FDA[”"']?\s*\))?\s+(?:has\s+)?(approved|accepted|cleared|authorized|granted (?:traditional \(full\) |accelerated )?approval|issued (?:a |an? )?complete response letter)\b/i;
+// Allow a bounded reason only for an affirmative CRL statement with a matching headline.
+const manufacturingCRL = /\b(?:FDA|Food and Drug Administration(?:\s*\(FDA\))?),\s+citing (?:third[- ]party )?manufacturing issues,\s+(?:has )?(issued a complete response letter)\b/i;
 const ordinaryTitle = /\b(?:FDA|Food and Drug Administration)\s+(?:(?:grants?|has granted)\s+)?(?:approv(?:es|al|ed)|accept(?:s|ance|ed)|clear(?:ance|s|ed)|authoriz(?:es|ation)|complete response letter)\b/i;
 const prospective = /\b(?:seeks?|seeking|expects?|anticipates?|targets?|potential|upon|pending|if|projected|hopes?|plans? to (?:seek|obtain)|files for|applies for|submits? (?:an? )?(?:application|request) for)\b[^.;:]{0,60}\b(?:FDA|approval|clearance|acceptance)\b/i;
 
@@ -108,7 +110,8 @@ function documentDecision(row,doc,directory,filingCIK) {
     const announce=after.match(/^[^;!?]{0,360}?\b(?:today\s+)?(?:announce[ds]|report(?:s|ed)|disclose[ds]|confirm(?:s|ed))\b/i);
     if (!announce) continue;
     const statement=after.slice(announce[0].length).trim();
-    const verb=statement.match(currentAction);
+    const verb=statement.match(currentAction) ||
+      (headline && /\bFDA complete response letter\b/i.test(headline) && statement.match(manufacturingCRL));
     if (!verb || verb.index>100 || /[.;!?]/.test(statement.slice(0,verb.index).replace(/U\.S\./gi,'US')) || /\b(?:previously|last year|in 20\d\d|if|whether|expect\w*|anticipat\w*|believ\w*|partner|competitor|another company)\b/i.test(statement.slice(0,verb.index))) continue;
     // Exact applicant language or a named product is required after the FDA verb.
     const object=statement.slice(verb.index+verb[0].length).trim();
